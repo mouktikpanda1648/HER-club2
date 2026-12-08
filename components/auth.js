@@ -82,6 +82,10 @@
       return Boolean(this.getUser());
     },
 
+    hasBackendSession() {
+      return Boolean(this.getUser() && this.getToken());
+    },
+
     login(userData) {
       const verticals = Array.isArray(userData.verticals)
         ? userData.verticals

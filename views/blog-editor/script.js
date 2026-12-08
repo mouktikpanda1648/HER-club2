@@ -69,8 +69,8 @@ export default class BlogEditorView {
         this._showToast('Set API_BASE_URL in js/api-config.js to publish to backend.');
         return;
       }
-      if (!window.HerAuth || !window.HerAuth.getToken()) {
-        this._showToast('Sign in with Google (/login) to obtain a backend session token first.');
+      if (!window.HerAuth || !window.HerAuth.hasBackendSession || !window.HerAuth.hasBackendSession()) {
+        this._showToast('Sign in with Google (/login) to obtain a backend JWT before publishing.');
         return;
       }
       if (!window.HERBlogStudio || typeof window.HERBlogStudio.getPayload !== 'function') return;

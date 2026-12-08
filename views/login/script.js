@@ -147,12 +147,18 @@ export default class LoginView {
       form?.classList.add('is-hidden');
       sessionCard?.classList.add('is-visible');
       if (sessionMeta) {
+        const hasJwt = Boolean(window.HerAuth && window.HerAuth.hasBackendSession && window.HerAuth.hasBackendSession());
+        const sessionLabel = hasJwt
+          ? '<span style="color:#10b981;font-weight:700;">Backend JWT Active</span>'
+          : '<span style="color:#d97706;font-weight:700;">Offline Demo Session (No Backend JWT)</span>';
         sessionMeta.innerHTML =
           `<div><strong>Name:</strong> ${escapeHtml(user.name)}</div>` +
           `<div><strong>Student ID:</strong> ${escapeHtml(user.student_id)}</div>` +
           `<div><strong>Email:</strong> ${escapeHtml(user.email)}</div>` +
+          `<div><strong>Auth:</strong> ${sessionLabel}</div>` +
           `<div><strong>Verticals:</strong> ${escapeHtml((user.verticals || []).join(', ') || 'HER Club Member')}</div>`;
       }
+      this._refreshBackendSyncStatus();
     } else if (this._googleLinked) {
       if (heading) heading.textContent = 'Create Student Profile';
       if (sub) sub.textContent = 'Step 2: Complete your HER Club profile details. Fields extracted from your Google mail are locked.';
@@ -166,6 +172,117 @@ export default class LoginView {
       stepGoogle?.classList.remove('is-hidden');
       form?.classList.add('is-hidden');
       sessionCard?.classList.remove('is-visible');
+    }
+  }
+
+  async _refreshBackendSyncStatus() {
+    const box = this.$('#backendSyncBox');
+    const statusEl = this.$('#backendSyncStatus');
+    const seedBtn = this.$('#btnSeedVerticals');
+    if (!box || !statusEl) return;
+
+    const hasBackend = Boolean(window.HERApi && window.HERApi.isConfigured());
+    if (!hasBackend) {
+      box.style.display = 'none';
+      return;
+    }
+
+    box.style.display = 'flex';
+    const hasJwt = Boolean(window.HerAuth && window.HerAuth.hasBackendSession && window.HerAuth.hasBackendSession());
+    statusEl.textContent = 'Checking backend database...';
+
+    try {
+      const [verticals, blogsRes] = await Promise.all([
+        window.HERApi.listVerticals(true, this._abortController?.signal),
+        window.HERApi.listBlogs({ limit: 1 }, this._abortController?.signal)
+      ]);
+      if (this._destroyed) return;
+      const vCount = Array.isArray(verticals) ? verticals.length : 0;
+      const bCount = typeof blogsRes?.total === 'number' ? blogsRes.total : (blogsRes?.items?.length || 0);
+      statusEl.textContent = `Connected: ${vCount} vertical(s) · ${bCount} blog(s) in backend DB.` +
+        (hasJwt ? '' : ' Sign in with Google to obtain a JWT before pushing data.');
+      if (seedBtn) {
+        seedBtn.style.display = hasJwt && vCount < 7 ? 'inline-flex' : 'none';
+      }
+    } catch (err) {
+      if (this._destroyed || err?.name === 'AbortError') return;
+      statusEl.textContent = `Backend check failed: ${err.message}`;
+      if (seedBtn) seedBtn.style.display = 'none';
+    }
+  }
+
+  async _seedDefaultVerticals() {
+    const statusEl = this.$('#backendSyncStatus');
+    const seedBtn = this.$('#btnSeedVerticals');
+    if (!window.HERApi?.isConfigured() || !window.HerAuth?.hasBackendSession?.()) return;
+
+    const domains = window.HER_DOMAINS ? Object.values(window.HER_DOMAINS) : [];
+    const tagMap = {
+      quantum: ['Quantum Cryptography', 'IBM Qiskit', 'PQC', 'Quantum Simulation'],
+      ai_vision: ['Computer Vision', 'Deep Learning', 'Image Fusion'],
+      remote_sensing: ['Remote Sensing', 'Satellite Data', 'Disaster'],
+      hardware_security: ['Hardware Security', 'PUFs', 'Side-channel', 'TRNG', 'Hardware Trojans'],
+      nanoelectronics_vlsi: ['VLSI', 'Chip Design', 'AI Hardware', '2D Materials'],
+      spintronics: ['Spintronics', 'MRAM', 'Quantum Materials', 'Spin Logic'],
+      robotics: ['Robotics', 'ROS2', 'SLAM', 'Autonomous Systems', 'Aerial']
+    };
+
+    if (seedBtn) seedBtn.disabled = true;
+    let createdCount = 0;
+    let skippedCount = 0;
+
+    for (const d of domains) {
+      if (this._destroyed) return;
+      const payload = {
+        name: String(d.heading || d.shortLabel || d.slug).replace(/&amp;/g, '&'),
+        gradient: String(d.gradient || 'var(--g-h)'),
+        icon_name: String(d.icon || 'bi-cpu'),
+        lead: String(d.kicker || 'HER Club Coordinator').replace(/^Lead:\s*/i, ''),
+        lead_profile: null,
+        description: String(d.overview || 'HER Club research vertical.'),
+        tags: tagMap[d.slug] || [d.shortLabel || d.slug]
+      };
+      try {
+        await window.HERApi.createVertical(payload, this._abortController?.signal);
+        createdCount++;
+      } catch (err) {
+        if (err && err.status === 409) {
+          skippedCount++;
+        } else {
+          if (statusEl) statusEl.textContent = `Error seeding "${payload.name}": ${err.message}`;
+          if (seedBtn) seedBtn.disabled = false;
+          return;
+        }
+      }
+    }
+
+    if (seedBtn) seedBtn.disabled = false;
+    if (statusEl) statusEl.textContent = `Seeded ${createdCount} vertical(s) (${skippedCount} already existed).`;
+    await this._refreshBackendSyncStatus();
+  }
+
+  async _waitForGoogleIdentity(timeoutMs = 4000) {
+    const start = Date.now();
+    while (!this._destroyed && Date.now() - start < timeoutMs) {
+      if (window.google?.accounts?.id) return true;
+      await new Promise(r => setTimeout(r, 120));
+    }
+    return Boolean(window.google?.accounts?.id);
+  }
+
+  async _handleGoogleCredential(idToken) {
+    const googleAuthErr = this.$('#googleAuthError');
+    googleAuthErr?.classList.remove('is-visible');
+    try {
+      await window.HerAuth.loginWithGoogleToken(idToken);
+      if (!this._destroyed) {
+        this._renderSessionState();
+      }
+    } catch (err) {
+      if (!this._destroyed && googleAuthErr) {
+        googleAuthErr.textContent = (err && err.message) || 'Backend authentication failed.';
+        googleAuthErr.classList.add('is-visible');
+      }
     }
   }
 
@@ -194,34 +311,59 @@ export default class LoginView {
     const closeChooser = () => googleChooserBackdrop?.classList.remove('open');
     const googleAuthErr = this.$('#googleAuthError');
     const gisWrap = this.$('#gisButtonWrap');
+    const gisConfigHint = this.$('#gisConfigHint');
+    const tokenAuthDetails = this.$('#tokenAuthDetails');
+    const tokenInput = this.$('#googleTokenInput');
+    const verifyTokenBtn = this.$('#btnVerifyToken');
+    const googleBtnLabel = this.$('#googleSignInBtnLabel');
 
-    // Initialize live Google Identity Services button when backend + GOOGLE_CLIENT_ID are configured
+    // Configure live Google Identity Services or Token / Offline Demo UI
     const clientId = window.HERApi && window.HERApi.getGoogleClientId ? window.HERApi.getGoogleClientId() : '';
     const hasBackend = Boolean(window.HERApi && window.HERApi.isConfigured());
-    if (hasBackend && clientId && window.google?.accounts?.id && gisWrap) {
-      if (googleBtn) googleBtn.style.display = 'none';
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: async response => {
-          googleAuthErr?.classList.remove('is-visible');
-          try {
-            await window.HerAuth.loginWithGoogleToken(response.credential);
-            if (!this._destroyed) this.router?.navigate('/profile', true);
-          } catch (err) {
-            if (googleAuthErr) {
-              googleAuthErr.textContent = (err && err.message) || 'Backend authentication failed.';
-              googleAuthErr.classList.add('is-visible');
-            }
-          }
+
+    if (hasBackend) {
+      if (tokenAuthDetails) tokenAuthDetails.style.display = 'block';
+      if (clientId) {
+        if (googleBtnLabel) googleBtnLabel.textContent = 'Offline Demo Sign-In (No Backend JWT)';
+        const gisReady = await this._waitForGoogleIdentity(4000);
+        if (this._destroyed) return;
+        if (gisReady && gisWrap) {
+          window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: response => this._handleGoogleCredential(response.credential)
+          });
+          window.google.accounts.id.renderButton(gisWrap, {
+            theme: 'outline',
+            size: 'large',
+            width: 340,
+            text: 'continue_with'
+          });
+        } else if (gisConfigHint) {
+          gisConfigHint.style.display = 'block';
+          gisConfigHint.textContent = 'Google Identity script could not load. Check internet connection or paste a Google ID Token below.';
         }
-      });
-      window.google.accounts.id.renderButton(gisWrap, {
-        theme: 'outline',
-        size: 'large',
-        width: 340,
-        text: 'continue_with'
-      });
+      } else {
+        if (gisConfigHint) gisConfigHint.style.display = 'block';
+        if (googleBtnLabel) googleBtnLabel.textContent = 'Offline Demo Sign-In (No Backend JWT)';
+      }
     }
+
+    verifyTokenBtn?.addEventListener('click', async () => {
+      const tok = String(tokenInput?.value || '').trim();
+      if (!tok) {
+        if (googleAuthErr) {
+          googleAuthErr.textContent = 'Paste a valid Google OAuth id_token first.';
+          googleAuthErr.classList.add('is-visible');
+        }
+        return;
+      }
+      verifyTokenBtn.disabled = true;
+      await this._handleGoogleCredential(tok);
+      verifyTokenBtn.disabled = false;
+    }, { signal });
+
+    this.$('#btnSeedVerticals')?.addEventListener('click', () => this._seedDefaultVerticals(), { signal });
+    this.$('#btnRefreshBackendStatus')?.addEventListener('click', () => this._refreshBackendSyncStatus(), { signal });
 
     googleBtn?.addEventListener('click', openChooser, { signal });
     closeGoogleChooserBtn?.addEventListener('click', closeChooser, { signal });
