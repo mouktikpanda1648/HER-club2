@@ -8,6 +8,7 @@
 
   const AUTH_KEY = 'herclub_user';
   const TOKEN_KEY = 'herclub_token';
+  const TOKEN_EXP_KEY = 'herclub_token_exp';
   const LEGACY_AUTH_KEY = 'her-auth-user';
   const PROFILE_KEY = 'her-student-profile-auth';
 
@@ -45,19 +46,31 @@
 
     getToken() {
       try {
-        return (global.localStorage && global.localStorage.getItem(TOKEN_KEY)) || null;
+        if (!global.localStorage) return null;
+        const tok = global.localStorage.getItem(TOKEN_KEY);
+        if (!tok) return null;
+        const expRaw = global.localStorage.getItem(TOKEN_EXP_KEY);
+        if (expRaw && Date.now() >= Number(expRaw)) {
+          this.logout();
+          return null;
+        }
+        return tok;
       } catch (_) {
         return null;
       }
     },
 
-    setToken(token) {
+    setToken(token, expiresInSeconds) {
       try {
         if (!global.localStorage) return false;
         if (!token) {
           global.localStorage.removeItem(TOKEN_KEY);
+          global.localStorage.removeItem(TOKEN_EXP_KEY);
         } else {
           global.localStorage.setItem(TOKEN_KEY, String(token));
+          if (typeof expiresInSeconds === 'number' && expiresInSeconds > 0) {
+            global.localStorage.setItem(TOKEN_EXP_KEY, String(Date.now() + expiresInSeconds * 1000));
+          }
         }
         return true;
       } catch (_) {
@@ -132,7 +145,7 @@
       }
       const res = await global.HERApi.loginWithGoogleToken(idToken);
       if (res && res.access_token) {
-        this.setToken(res.access_token);
+        this.setToken(res.access_token, res.expires_in);
       }
       return this.login({
         ...(res && res.user ? res.user : {}),

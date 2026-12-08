@@ -10,7 +10,7 @@
     // 1. Paste your Render backend link here (no trailing slash needed):
     API_BASE_URL: 'https://her-test.onrender.com/api/health',
 
-    // 2. Optional: Paste your Google OAuth Web Client ID for live Google Sign-In (/api/auth/login):
-    GOOGLE_CLIENT_ID: ''
+    // 2. Google OAuth Web Client ID for live Google Sign-In (/api/auth/login):
+    GOOGLE_CLIENT_ID: '171857551592-dvelbjm3p0ativ2vd8iquop0c7m4jvqm.apps.googleusercontent.com'
   };
 })(typeof window !== 'undefined' ? window : globalThis);

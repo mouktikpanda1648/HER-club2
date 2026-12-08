@@ -322,25 +322,27 @@ export default class LoginView {
     const hasBackend = Boolean(window.HERApi && window.HERApi.isConfigured());
 
     if (hasBackend) {
-      if (tokenAuthDetails) tokenAuthDetails.style.display = 'block';
+      if (tokenAuthDetails) tokenAuthDetails.style.display = 'none';
       if (clientId) {
-        if (googleBtnLabel) googleBtnLabel.textContent = 'Offline Demo Sign-In (No Backend JWT)';
-        const gisReady = await this._waitForGoogleIdentity(4000);
+        if (googleBtn) googleBtn.style.display = 'none';
+        const gisReady = await this._waitForGoogleIdentity(4500);
         if (this._destroyed) return;
         if (gisReady && gisWrap) {
           window.google.accounts.id.initialize({
             client_id: clientId,
+            hosted_domain: 'iiit-bh.ac.in',
+            auto_select: false,
             callback: response => this._handleGoogleCredential(response.credential)
           });
           window.google.accounts.id.renderButton(gisWrap, {
             theme: 'outline',
             size: 'large',
-            width: 340,
-            text: 'continue_with'
+            width: 350,
+            text: 'signin_with'
           });
         } else if (gisConfigHint) {
           gisConfigHint.style.display = 'block';
-          gisConfigHint.textContent = 'Google Identity script could not load. Check internet connection or paste a Google ID Token below.';
+          gisConfigHint.textContent = 'Google Sign-In failed to load. Please check your internet connection or disable ad-blockers for accounts.google.com.';
         }
       } else {
         if (gisConfigHint) gisConfigHint.style.display = 'block';
