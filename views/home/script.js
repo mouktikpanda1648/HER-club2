@@ -192,32 +192,50 @@ export default class HomeView {
     const annToggle = this.$('#announcementToggle');
     const annDrawer = this.$('#announcementDrawer');
 
-    if (annTrack && annList) {
-      const tickerHTML = ANNOUNCEMENTS.map(a => {
-        const formattedDt = formatAnnouncementDateTime(a.datetime);
+    const escapeAnn = (s) => String(s ?? '').replace(/[&<>"']/g, c => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+
+    const renderAnnouncements = (items) => {
+      if (!annTrack || !annList || !Array.isArray(items) || !items.length) return;
+      const tickerHTML = items.map(a => {
+        const dtRaw = a.datetime || a.date || '';
+        const formattedDt = formatAnnouncementDateTime(dtRaw);
         return `
           <span class="ann-item">
-            <span class="ann-item-title">${a.title}</span>
+            <span class="ann-item-title">${escapeAnn(a.title)}</span>
             <span class="ann-item-sep" aria-hidden="true">&middot;</span>
-            <span class="ann-item-desc">${a.desc}</span>
-            <time class="ann-item-time" datetime="${a.datetime}"><i class="bi bi-clock" aria-hidden="true"></i> ${formattedDt}</time>
+            <span class="ann-item-desc">${escapeAnn(a.desc)}</span>
+            <time class="ann-item-time" datetime="${escapeAnn(dtRaw)}"><i class="bi bi-clock" aria-hidden="true"></i> ${escapeAnn(formattedDt)}</time>
           </span>`;
       }).join('');
       annTrack.innerHTML = tickerHTML + tickerHTML;
 
-      annList.innerHTML = ANNOUNCEMENTS.map(a => {
-        const formattedDt = formatAnnouncementDateTime(a.datetime);
+      annList.innerHTML = items.map(a => {
+        const dtRaw = a.datetime || a.date || '';
+        const formattedDt = formatAnnouncementDateTime(dtRaw);
         return `
           <li>
             <div class="announcement-list-top">
-              <h3 class="announcement-item-title">${a.title}</h3>
-              <time class="announcement-date" datetime="${a.datetime}">
-                <i class="bi bi-calendar3" aria-hidden="true"></i> ${formattedDt}
+              <h3 class="announcement-item-title">${escapeAnn(a.title)}</h3>
+              <time class="announcement-date" datetime="${escapeAnn(dtRaw)}">
+                <i class="bi bi-calendar3" aria-hidden="true"></i> ${escapeAnn(formattedDt)}
               </time>
             </div>
-            <p class="announcement-item-desc">${a.desc}</p>
+            <p class="announcement-item-desc">${escapeAnn(a.desc)}</p>
           </li>`;
       }).join('');
+    };
+
+    if (annTrack && annList) {
+      renderAnnouncements(ANNOUNCEMENTS);
+      if (window.HERApi?.isConfigured?.()) {
+        window.HERApi.listAnnouncements(signal)
+          .then(rows => {
+            if (Array.isArray(rows) && rows.length) renderAnnouncements(rows);
+          })
+          .catch(() => { /* Keep default announcements when offline or unconfigured */ });
+      }
     }
 
     if (annBar && annToggle && annDrawer && window.bootstrap?.Collapse) {
