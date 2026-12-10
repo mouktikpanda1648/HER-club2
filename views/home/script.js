@@ -232,10 +232,49 @@ export default class HomeView {
       if (window.HERApi?.isConfigured?.()) {
         window.HERApi.listAnnouncements(signal)
           .then(rows => {
-            if (Array.isArray(rows) && rows.length) renderAnnouncements(rows);
+            if (Array.isArray(rows) && rows.length) {
+              renderAnnouncements(rows);
+            } else {
+              console.warn('[HER Club] Backend /api/announcement returned 0 items — loading dummy announcements.');
+            }
           })
-          .catch(() => { /* Keep default announcements when offline or unconfigured */ });
+          .catch(err => {
+            if (err && err.name === 'AbortError') return;
+            console.warn('[HER Club] Could not fetch /api/announcement from backend — loading dummy announcements.', err?.message || err);
+          });
       }
+    }
+
+    if (window.HERApi?.isConfigured?.()) {
+      const slugHints = {
+        quantum: ['quantum'],
+        ai_vision: ['ai', 'vision'],
+        remote_sensing: ['remote', 'sensing', 'geoscience'],
+        hardware_security: ['hardware', 'security', 'cyber'],
+        nanoelectronics_vlsi: ['nano', 'vlsi'],
+        spintronics: ['spintronics'],
+        robotics: ['robotics', 'drones', 'autonomous']
+      };
+      window.HERApi.listVerticals(false, signal)
+        .then(rows => {
+          if (!Array.isArray(rows) || !rows.length) {
+            console.warn('[HER Club] Backend /api/verticals returned 0 items — loading dummy vertical data.');
+            return;
+          }
+          DOMAINS.forEach(d => {
+            const hints = slugHints[d.slug] || [d.slug.replace(/_/g, ' ')];
+            const matched = rows.find(v => hints.some(h => String(v.name || '').toLowerCase().includes(h)));
+            if (matched) {
+              if (matched.name) d.name = matched.name;
+              if (matched.description) d.desc = matched.description;
+              if (matched.gradient) d.grad = matched.gradient;
+            }
+          });
+        })
+        .catch(err => {
+          if (err && err.name === 'AbortError') return;
+          console.warn('[HER Club] Could not fetch /api/verticals from backend — loading dummy vertical data.', err?.message || err);
+        });
     }
 
     if (annBar && annToggle && annDrawer && window.bootstrap?.Collapse) {

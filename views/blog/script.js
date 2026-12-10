@@ -347,6 +347,9 @@ export default class BlogView {
         if (!targetId && !slug && items.length) {
           targetId = items[0].id;
         }
+        if (!items.length && !targetId) {
+          console.warn('[HER Club] Backend /api/blogs returned 0 articles — loading dummy blog article.');
+        }
 
         if (targetId) {
           const detail = await window.HERApi.getBlog(targetId, this._abortController?.signal);
@@ -379,6 +382,7 @@ export default class BlogView {
         }
       } catch (err) {
         if (err && err.name === 'AbortError') return;
+        console.warn('[HER Club] Could not fetch blog from backend — falling back to dummy blog data.', err?.message || err);
         if (/^\d+$/.test(slug)) {
           this._showError(`Could not load blog #${slug} from backend (${err.message}).`);
         }

@@ -446,19 +446,35 @@
           items = result.items;
           hasMore = result.hasMore;
         } else {
-          const vertIds = await this._resolveBackendVerticalIds(this.state.v, this._abortController.signal);
-          const url = this._buildQueryUrl(this.state, vertIds);
-          const resp = await fetch(url, { signal: this._abortController.signal });
-          if (!resp.ok) {
-            throw new Error(`HTTP ${resp.status}`);
+          try {
+            const vertIds = await this._resolveBackendVerticalIds(this.state.v, this._abortController.signal);
+            const url = this._buildQueryUrl(this.state, vertIds);
+            const resp = await fetch(url, { signal: this._abortController.signal });
+            if (!resp.ok) {
+              throw new Error(`HTTP ${resp.status}`);
+            }
+            const data = await resp.json();
+            items = Array.isArray(data) ? data : (Array.isArray(data.blogs) ? data.blogs : (Array.isArray(data.items) ? data.items : []));
+            hasMore = Boolean(
+              data.has_more ??
+              data.hasMore ??
+              (typeof data.total_pages === 'number' ? this.state.page < data.total_pages : items.length >= this.state.limit)
+            );
+            if (!append && this.state.page === 1 && items.length === 0) {
+              console.warn('[HER Club] Backend /api/blogs returned 0 articles — loading dummy blog data from data/blogs_sample.json.');
+              const allItems = await this._fetchSampleBlogs(this._abortController.signal);
+              const result = this._filterSampleBlogs(allItems, this.state);
+              items = result.items;
+              hasMore = result.hasMore;
+            }
+          } catch (apiErr) {
+            if (apiErr && apiErr.name === 'AbortError') throw apiErr;
+            console.warn('[HER Club] Could not fetch /api/blogs from backend — loading dummy blog data from data/blogs_sample.json.', apiErr?.message || apiErr);
+            const allItems = await this._fetchSampleBlogs(this._abortController.signal);
+            const result = this._filterSampleBlogs(allItems, this.state);
+            items = result.items;
+            hasMore = result.hasMore;
           }
-          const data = await resp.json();
-          items = Array.isArray(data) ? data : (Array.isArray(data.blogs) ? data.blogs : (Array.isArray(data.items) ? data.items : []));
-          hasMore = Boolean(
-            data.has_more ??
-            data.hasMore ??
-            (typeof data.total_pages === 'number' ? this.state.page < data.total_pages : items.length >= this.state.limit)
-          );
         }
 
         if (!append) {
